@@ -451,6 +451,21 @@ def test_the_form_is_offered_for_a_sailing_that_has_gone(client):
     assert "Did you get on?" in body
 
 
+def test_a_past_day_says_so_and_offers_the_way_back(client):
+    """A tab left open for months reloads to the date in its address, not to today."""
+    body = client.get(f"/?origin=ERL&service_date={SAILED}").text
+    assert "You're looking at a past day: <strong>Friday, July 3</strong>" in body
+    assert '<a href="/?origin=ERL">See the next sailing</a>' in body
+
+    # The year only when it is the part that would mislead.
+    assert "Thursday, July 3, 2025" in client.get("/?origin=SLT&service_date=2025-07-03").text
+
+
+def test_today_and_later_are_not_called_past(client):
+    for path in ("/", "/?service_date=2026-08-10", "/?service_date=2026-08-11"):
+        assert "a past day" not in client.get(path).text
+
+
 def test_the_form_is_not_offered_for_a_sailing_that_has_not(client):
     """You cannot report on a crossing you have not made.
 

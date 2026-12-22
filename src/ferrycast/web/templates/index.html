@@ -3,6 +3,9 @@
 {% block strapline %}{{ strapline }}{% endblock %}
 
 {% block style %}
+  .past-day { margin: 1rem 0; }
+  .past-day a { white-space: nowrap; }
+
   .depart { display: flex; align-items: baseline; gap: 0.875rem; flex-wrap: wrap; margin-top: 0.4rem; }
   /* Three states, three shapes — "not known" must never read as "no", and the distinction
      has to survive greyscale and colour blindness because it is evidence vs its absence. */
@@ -864,6 +867,13 @@
     <noscript><div class="wide"><button type="submit">Show</button></div></noscript>
   </div>
 </form>
+
+{# "Next sailing" and not "today": after the last boat of the evening the next one is
+   tomorrow's, and that is where this link goes. #}
+{% if past_day %}
+  <p class="note flag past-day">You're looking at a past day: <strong>{{ past_day }}</strong>.
+    <a href="/?origin={{ origin }}">See the next sailing</a></p>
+{% endif %}
 
 {% if selected_time %}
   {% if actual_departure %}

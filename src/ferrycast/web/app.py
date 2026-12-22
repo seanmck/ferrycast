@@ -890,6 +890,16 @@ def create_app(config_path: str | None = None) -> FastAPI:
                     "relaxed": sum(1 for row in board if row["relaxed"]),
                 },
                 "is_today": chosen_date == today,
+                # The picker writes its date into the address, so a tab left open in August
+                # reloads to August for ever, and nothing else on a phone says so. Named
+                # rather than redirected: a link to a past sailing is a legitimate thing to
+                # open, and reports are filed from exactly these pages.
+                "past_day": (
+                    f"{chosen_date:%A, %B} {chosen_date.day}"
+                    + (f", {chosen_date.year}" if chosen_date.year != today.year else "")
+                    if chosen_date < today
+                    else None
+                ),
                 "now_hhmm": local(now_utc(), config.tz).strftime("%H:%M"),
                 # Plain prev/next links rather than a control: the board is a whole day, so
                 # moving between days is the navigation, and it has to work without script.
