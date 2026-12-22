@@ -79,9 +79,17 @@ in the build log rather than from a crash-looping container.
 In Railway: **New Project → Deploy from GitHub repo → seanmck/ferrycast**, then set the
 branch as described in step 0.
 
-`railway.toml` in the repo root already sets the builder to the Dockerfile, the start
-command to `ferrycast run`, and the healthcheck to `/healthz`. Railway should pick all of
-that up without any dashboard configuration.
+`.railway/railway.ts` sets the builder to the Dockerfile, the start command to
+`ferrycast run`, the healthcheck to `/healthz`, and daily and weekly backups of the volume.
+Railway does **not** read it on push. After editing it, apply it from the repo root:
+
+```bash
+(cd .railway && npm install)   # once
+railway config plan            # read it: anything left out of the file is deleted
+railway config apply
+```
+
+It names the existing volume and domain, so a brand-new project needs those edited first.
 
 ## 3. Add the volume — do this before the first real deploy
 
@@ -219,8 +227,8 @@ The web endpoints in step 5 are the other way in, and need no CLI at all.
 - **Do not put `VOLUME ["/data"]` back in the Dockerfile.** Railway fails the build with
   *"docker VOLUME at Line N is not supported, use Railway Volumes"* — it manages the mount
   itself. The Dockerfile just `mkdir -p /data` so the app can start before a volume exists.
-- **Keep it at one replica.** SQLite has a single writer; `railway.toml` sets
-  `numReplicas = 1`. Scaling out will corrupt the database rather than speed anything up.
+- **Keep it at one replica.** SQLite has a single writer; `.railway/railway.ts`
+  sets one replica. Scaling out will corrupt the database rather than speed anything up.
 - **Redeploys are safe for the schedule.** Due-ness is read from the `job_runs` table on the
   volume, not from memory, so a restart neither re-runs everything nor skips a cycle.
 - **The scheduler is in-process, not Railway cron.** That keeps one writer on one volume and
