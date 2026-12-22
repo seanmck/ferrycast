@@ -299,13 +299,21 @@ class SchemaTooNewError(RuntimeError):
     """The database was written by a newer FerryCast than the one running."""
 
 
-def connect(db_path: str | Path, *, create: bool = True) -> sqlite3.Connection:
+def connect(
+    db_path: str | Path, *, create: bool = True, check_same_thread: bool = True
+) -> sqlite3.Connection:
+    """Open the database.
+
+    `check_same_thread=False` is for a caller whose connection is handed between threads but
+    never used by two at once. sqlite3 cannot tell those apart, so the check stays on for
+    everybody who has not said which of the two they are.
+    """
     path = Path(db_path)
     if create:
         path.parent.mkdir(parents=True, exist_ok=True)
     elif not path.exists():
         raise FileNotFoundError(f"no database at {path}; run `ferrycast init` first")
-    conn = sqlite3.connect(path, timeout=30.0)
+    conn = sqlite3.connect(path, timeout=30.0, check_same_thread=check_same_thread)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn

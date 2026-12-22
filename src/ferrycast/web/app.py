@@ -626,7 +626,12 @@ def create_app(config_path: str | None = None) -> FastAPI:
         return app.state.config
 
     def get_conn(config: Config = Depends(get_config)):
-        conn = connect(config.db_path, create=False)
+        # FastAPI runs this setup, the endpoint and the teardown below as three separate trips
+        # through its thread pool, so under a burst they land on different threads and
+        # sqlite3's same-thread check turned the request into a 500 — a report in flight
+        # included. The connection belongs to one request and those trips are sequential, so
+        # it is handed over and never shared, which is all the check exists to prevent.
+        conn = connect(config.db_path, create=False, check_same_thread=False)
         try:
             yield conn
         finally:
