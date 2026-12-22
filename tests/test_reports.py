@@ -512,6 +512,59 @@ def test_a_checked_in_report_from_the_page_says_so(client, conn, config):
     assert [row["source"] for row in rows] == ["checkin"]
 
 
+def test_the_return_card_ships_hidden_on_every_sailing_page(client):
+    """Only script can know there is a check-in to ask about, and `/` is where people return."""
+    for path in ("/", f"/?origin=ERL&service_date={SAILED}"):
+        body = client.get(path).text
+        assert '<section class="card flag" id="ask" aria-label="Your last check-in" hidden>' in body
+
+
+def test_the_return_card_files_through_the_api_as_a_check_in(client, conn, config):
+    params = {
+        "origin": "SLT",
+        "service_date": SAILED.isoformat(),
+        "time": "12:30",
+        "boarded": "false",
+        "joined": "11:50",
+        "sailings_waited": "1",
+        "deck_fullness": "",
+        "source": "checkin",
+    }
+    assert client.post("/api/report", params=params).status_code == 200
+
+    (row,) = fetch_reports(conn, config.route.id, "SLT", SAILED.isoformat(), "12:30")
+    assert (row["source"], row["boarded"], row["sailings_waited"]) == ("checkin", 0, 1)
+
+
+def test_the_api_refuses_a_made_up_source(client):
+    params = {
+        "origin": "SLT",
+        "service_date": SAILED.isoformat(),
+        "time": "12:30",
+        "boarded": "true",
+        "source": "checkin-but-cooler",
+    }
+    assert client.post("/api/report", params=params).status_code == 400
+
+
+def test_the_reminder_lands_after_the_sailing_and_links_back_to_the_question(client):
+    response = client.get(f"/reminder.ics?origin=SLT&service_date={SAILED}&time=12:30")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/calendar")
+    # 12:30 in July is 19:30 UTC, and the reminder is an hour later.
+    assert "DTSTART:20260703T203000Z\r\n" in response.text
+    # Long lines are folded, so the link only reads whole once they are joined again.
+    unfolded = response.text.replace("\r\n ", "")
+    assert f"/?origin=SLT&service_date={SAILED}&time=12%3A30#ask" in unfolded
+    assert all(len(line.encode()) <= 75 for line in response.text.split("\r\n"))
+
+
+def test_there_is_no_reminder_for_a_sailing_that_does_not_exist(client):
+    response = client.get(f"/reminder.ics?origin=SLT&service_date={SAILED}&time=12:31")
+    assert response.status_code == 404
+
+
 def test_a_made_up_source_is_refused_with_the_pages_own_message(client):
     response = client.post("/report", data=_form(source="checkin-but-cooler"))
 

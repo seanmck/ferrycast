@@ -501,16 +501,31 @@ Two cases the card handles rather than storing quietly:
 - **"I didn't make it"**, tapped before the boat has gone — you usually know, because staff
   walk the line and tell you. `submit_report` refuses a sailing that has not departed and
   rightly so, since that guard protects `departed_at` and the aggregation behind it. So the
-  outcome is *held* on the phone and the form is waiting, pre-answered, the next time you
-  open FerryCast after the scheduled time. All it asks then is how long you waited — without
+  outcome is *held* on the phone and the question is waiting, pre-answered, the next time you
+  open FerryCast after the scheduled time. **"I'm on board"** is held the same way. All it asks then is how long you waited — without
   that a report can only ever say `filled`.
 - **Backdating past the previous departure.** Say you joined at 10:40 and the 11:00 has
   already left, and you were in the line for *that* one and missed it. The card says so and
   offers to move the check-in, because a carryover is the hardest thing here to observe and
   the most worth having.
 
-An unresolved check-in is dropped after 24 hours: a queue you stood in yesterday is not
-worth being prompted about, and the report can still be filed by hand from the date picker.
+**Coming back is the step people forget**, so the page does the asking. Once a checked-in
+sailing has gone, a card at the top of *whichever* sailing the page opened on asks "Did you get
+on the 14:30?", and two taps file it with the stamped join time. It used to ask only on that
+sailing's own page, while `/` opens on the *next* boat, so in practice it never asked at all.
+"Still in line" puts the card away for twenty minutes, because the page calls a sailing gone at
+its scheduled minute and boats run late. A send that fails leaves the answers where they were.
+
+For anyone who would not think to come back, **"Remind me after it sails"** is a calendar file
+(`/reminder.ics`) set for an hour after departure, linking back to the question. The server
+still holds nothing: the file names the sailing, not when you joined the line. Push
+notifications were the alternative, and would have meant storing a subscription per check-in
+and asking iPhone users to install the site first.
+
+An unresolved check-in is dropped after three days. The join time was stamped in the queue, so
+it does not go stale; past that, the report can still be filed by hand from the date picker.
+Several can be open at once, since missing one boat and queueing for the next is exactly the
+carryover worth hearing about.
 
 Every state ships hidden and script picks one, so with JavaScript off — or in a private
 window where `localStorage` throws — the card is exactly the page it always was. A resolved
