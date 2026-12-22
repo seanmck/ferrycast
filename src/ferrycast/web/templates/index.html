@@ -97,7 +97,7 @@
      a question rather than a separate thing bolted on. */
   .report-form { margin-top: 0.875rem; }
   .report-form .field, .report-form .wide { margin-bottom: 0.75rem; }
-  .report-form .hint { font-size: 0.75rem; color: var(--label); margin: 0.3rem 0 0; }
+  .report-form .hint, #checkin .hint { font-size: 0.75rem; color: var(--label); margin: 0.3rem 0 0; }
   .got-on { color: var(--o-boarded); }
   .left-behind { color: var(--o-waited_2plus); }
 
@@ -125,6 +125,20 @@
     .chips button[aria-pressed="true"] { background: var(--chart); color: var(--hull); border-color: var(--chart); }
   }
   .checkin-actions { display: flex; flex-direction: column; gap: 0.625rem; margin-top: 0.875rem; }
+
+  /* The return card: the question a check-in was waiting to ask. Both answers are the same
+     quiet button — a primary "Yes" beside an outlined "No" would be the page leaning on the
+     one piece of evidence it has no other way of getting. */
+  .ask-q { font-family: "Instrument Serif", Georgia, serif; font-weight: 400;
+           font-size: 1.75rem; line-height: 1.1; margin: 0.4rem 0 0; }
+  .ask-q:focus { outline: none; }
+  .ask-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; margin-top: 0.875rem; }
+  .ask-more { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin-top: 0.375rem; }
+  .ask-more button, .ask-more a {
+    display: inline-block; width: auto; padding: 0.7rem 0; background: none; border: 0;
+    font-size: 0.8125rem; font-weight: 400; color: var(--muted);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
 
   /* ==== The marine forecast on a phone =================================================
      The wide board has a strip across the top with room for the forecast in full. A phone
@@ -751,6 +765,71 @@
 {% endblock %}
 
 {% block content %}
+
+{# ---- The check-in's other half. Above everything, on whichever sailing the page opened on:
+   somebody coming back arrives at `/`, which is about the *next* boat, and the one they were
+   on would otherwise never be mentioned. Only script can know there is a check-in to ask
+   about, so it ships hidden and a reader without one never sees it. ---- #}
+<section class="card flag" id="ask" aria-label="Your last check-in" hidden>
+  <p class="label">From the line</p>
+
+  <div data-ask="ask" hidden>
+    <h2 class="ask-q" tabindex="-1">Did you get on the <span data-ask-time></span>?</h2>
+    <p class="note" data-ask-where></p>
+    <div class="ask-answers">
+      <button type="button" class="btn-quiet" data-ask-do="yes">Yes, I got on</button>
+      <button type="button" class="btn-quiet" data-ask-do="no">No, I missed it</button>
+    </div>
+    {# The page calls a sailing gone at its scheduled minute, and boats run late. Without this
+       the only honest answer for somebody still parked in the queue would be to ignore it. #}
+    <div class="ask-more">
+      <button type="button" data-ask-do="later">Still in line</button>
+      <button type="button" data-ask-do="forget">Don't ask again</button>
+    </div>
+  </div>
+
+  <div data-ask="yes" hidden>
+    <h2 class="ask-q" tabindex="-1">You got on the <span data-ask-time></span>.</h2>
+    <p class="note" data-ask-where></p>
+    <p class="note"><strong>How full was the deck?</strong> Skip it if you didn't notice.</p>
+    <div class="chips" role="group" aria-label="How full was the deck?">
+      {% for key, label in fullness_options.items() %}
+        <button type="button" aria-pressed="false" data-ask-deck="{{ key }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+    <div class="checkin-actions"><button type="button" data-ask-do="send">Send report</button></div>
+    <div class="ask-more">
+      <button type="button" data-ask-do="back">Change answer</button>
+      <a data-ask-edit href="#report-details">Edit details</a>
+    </div>
+  </div>
+
+  <div data-ask="no" hidden>
+    <h2 class="ask-q" tabindex="-1">You missed the <span data-ask-time></span>.</h2>
+    <p class="note" data-ask-where></p>
+    {# Asked because without it a report can only ever say `filled`. Still being in the queue
+       is a real answer to it, and one a sent report could not be corrected with later. #}
+    <p class="note"><strong>How long did you wait for the next one?</strong> Skip it if you're
+      not sure.</p>
+    <div class="chips" role="group" aria-label="How long did you wait?">
+      <button type="button" aria-pressed="false" data-ask-waited="1">One sailing</button>
+      <button type="button" aria-pressed="false" data-ask-waited="2">Two or more</button>
+    </div>
+    <div class="checkin-actions"><button type="button" data-ask-do="send">Send report</button></div>
+    <div class="ask-more">
+      <button type="button" data-ask-do="later">Still waiting, ask me later</button>
+      <button type="button" data-ask-do="back">Change answer</button>
+      <a data-ask-edit href="#report-details">Edit details</a>
+    </div>
+  </div>
+
+  <div data-ask="sent" hidden>
+    <h2 class="ask-q" tabindex="-1">Thanks, your report is recorded.</h2>
+    <p class="note"><a data-ask-view href="#report">See the <span data-ask-time></span></a></p>
+  </div>
+
+  <p class="note flag" role="alert" data-ask-error hidden></p>
+</section>
 
 {# ---- Pick the sailing. Two terminals become a segmented control, as on the board. ---- #}
 <form method="get" action="/" class="card picker">
@@ -1539,8 +1618,10 @@
           <span class="time" data-checkin-joined></span>
           <span class="qual" data-checkin-ahead></span>
         </div>
-        <p class="note">We'll ask whether you got on once it has gone. Nothing has been sent.</p>
+        <p class="note">Open FerryCast again after {{ selected_time }} and we'll ask whether you got
+          on. Nothing has been sent.</p>
         <div class="checkin-actions">
+          <button type="button" class="btn btn-quiet" data-checkin-do="aboard">I'm on board</button>
           <button type="button" class="btn btn-quiet" data-checkin-do="missed">I didn't make it</button>
         </div>
       </div>
@@ -1553,10 +1634,33 @@
         <p class="note"><strong>Held.</strong> You joined at <strong data-checkin-joined></strong>
           and didn't get on the {{ selected_time }}.</p>
         <p class="note">Nothing has been sent yet — the record can't take a sailing that hasn't
-          departed. Open FerryCast again after {{ selected_time }} and it will be waiting to file.</p>
+          departed. Open FerryCast again after {{ selected_time }} and it will be waiting to send.</p>
         <div class="checkin-actions">
-          <button type="button" class="btn btn-quiet" data-checkin-do="undo">I did make it after all</button>
+          <button type="button" class="btn btn-quiet" data-checkin-do="aboard">I did make it after all</button>
         </div>
+      </div>
+
+      {# The mirror of `held`, and the likelier of the two: parked on the car deck with
+         nothing to do is when people open the page. Held for the same reason. #}
+      <div data-checkin="aboard" hidden>
+        <p class="note"><strong>You're on the {{ selected_time }}.</strong> You joined the line at
+          <strong data-checkin-joined></strong>.</p>
+        <p class="note">Saved on this phone, not sent yet. Open FerryCast again after
+          {{ selected_time }} to send it.</p>
+        <div class="checkin-actions">
+          <button type="button" class="btn btn-quiet" data-checkin-do="undo">I'm not on board</button>
+        </div>
+      </div>
+
+      {# For everybody who will not think to come back. A plain link to a calendar file: the
+         phone's own calendar does the reminding, so there is no permission to ask for and
+         no subscription for this end to hold. #}
+      <div data-checkin-remind hidden>
+        <div class="checkin-actions">
+          <a class="btn btn-quiet" rel="nofollow"
+             href="/reminder.ics?origin={{ origin }}&amp;service_date={{ service_date }}&amp;time={{ selected_time | urlencode }}">Remind me after it sails</a>
+        </div>
+        <p class="hint">Adds a {{ remind_hhmm }} reminder to your calendar, with a link back here.</p>
       </div>
 
       {# Shared by the two states that hold a time. The coarse answer is usually right, so
@@ -1682,9 +1786,11 @@
   // Runs after the block above, so the `boarded` radio it may set is seen by that sync().
   (function () {
     const KEY = 'ferrycast.checkin';
-    // A queue you stood in yesterday is not worth being prompted about, and the report can
-    // still be filed by hand from the date picker. Clears overnight.
-    const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+    // Long enough to be asked on the drive home from a weekend. The join time was stamped in
+    // the queue, so it does not go stale; whether they got on is not a thing people forget.
+    const MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+    const SNOOZE_MS = 20 * 60 * 1000;
+    const SEND_TIMEOUT_MS = 20 * 1000;
 
     const SAILING = {
       origin: {{ origin | tojson }},
@@ -1694,7 +1800,8 @@
     const TIMES = ({{ times | tojson }} || []).slice().sort();
     const DEPARTED = {{ has_departed | tojson }};
     const SAVED = {{ report_saved | tojson }};
-    if (!SAILING.depart_hhmm) return;
+    const REJECTED = {{ (report_error is not none) | tojson }};
+    const TERMINALS = { {%- for t in terminals %}{{ t.code | tojson }}: {{ t.name | tojson }}{{ ', ' if not loop.last }}{% endfor -%} };
 
     // Safari's private mode throws on write rather than returning null, and a check-in is
     // never worth breaking the page for. Where this fails the fallback note simply stays.
@@ -1705,16 +1812,34 @@
       store = window.localStorage;
     } catch (err) { return; }
 
-    const read  = () => { try { return JSON.parse(store.getItem(KEY)); } catch (e) { return null; } };
-    const write = c  => { try { store.setItem(KEY, JSON.stringify(c)); } catch (e) {} };
-    const drop  = () => { try { store.removeItem(KEY); } catch (e) {} };
+    const same = (a, b) => a.origin === b.origin && a.service_date === b.service_date
+                                                 && a.depart_hhmm === b.depart_hhmm;
+
+    // A list, because missing the 14:30 and queueing for the 16:35 is two check-ins at once,
+    // and the first of them is the carryover this app most wants to hear about. It was a
+    // single object before that, so a bare one is read as a list of itself.
+    function all() {
+      let kept;
+      try { kept = JSON.parse(store.getItem(KEY)); } catch (e) { return []; }
+      return (Array.isArray(kept) ? kept : [kept]).filter(c =>
+        c && c.joined_hhmm && c.service_date && c.depart_hhmm && TERMINALS[c.origin]
+          && c.stamped_at && Date.now() - c.stamped_at <= MAX_AGE_MS);
+    }
+    function save(list) {
+      try {
+        if (list.length) store.setItem(KEY, JSON.stringify(list)); else store.removeItem(KEY);
+      } catch (e) {}
+    }
+    const write = c => save(all().filter(o => !same(o, c)).concat(c));
+    const drop  = c => save(all().filter(o => !same(o, c)));
 
     // The route's wall clock, not the phone's. This page is rendered server-side, so the
     // hour and minute come straight off the string it arrived with — no timezone
     // arithmetic anywhere, and a device set to the wrong clock or the wrong zone cannot
     // skew the one number the whole feature exists to get right. An observed join time is
     // only worth preferring over a remembered one if it was taken from a clock we trust.
-    const STAMP = {{ server_now | tojson }}.slice(11, 16);
+    const SERVED = {{ server_now | tojson }};
+    const STAMP = SERVED.slice(11, 16);
     const LOADED = Date.now();
     const mins  = hhmm => { const p = hhmm.split(':'); return Number(p[0]) * 60 + Number(p[1]); };
     const clock = m => { const w = ((m % 1440) + 1440) % 1440;
@@ -1723,24 +1848,175 @@
     // Minutes since the page was drawn, so a tab left open in the queue still stamps now.
     const nowClock = () => clock(mins(STAMP) + Math.floor((Date.now() - LOADED) / 60000));
 
-    const mine = c => !!c && c.origin === SAILING.origin
-                          && c.service_date === SAILING.service_date
-                          && c.depart_hhmm === SAILING.depart_hhmm;
+    // Local wall-clock strings compared as if both were UTC: the same clock on both sides,
+    // so the zone cancels out. The server has the last word on whether a sailing has gone.
+    const wall = text => Date.parse(text.slice(0, 19) + 'Z');
+    const gone = c => wall(SERVED) + (Date.now() - LOADED)
+                        >= wall(c.service_date + 'T' + c.depart_hhmm + ':00');
 
-    function current() {
-      const c = read();
-      if (!c || !c.joined_hhmm) return null;
-      if (!c.stamped_at || Date.now() - c.stamped_at > MAX_AGE_MS) { drop(); return null; }
-      return c;
-    }
-
-    const box = document.getElementById('checkin');
-    const held = current();
+    const mine = c => !!c && same(c, SAILING);
+    const current = () => all().find(mine) || null;
 
     // A saved report ends the check-in's life. Cleared on the confirmation rather than on
     // submit, so a report the server rejects still has its check-in to be filed from again.
-    if (SAVED) { if (mine(held)) drop(); return; }
-    if (DEPARTED) { prefill(held); return; }
+    if (SAVED) drop(SAILING);
+
+    // ---- Coming back: the question, whichever sailing the page opened on ----
+    const ask = document.getElementById('ask');
+    const details = document.getElementById('report-details');
+    let asking = null;        // the check-in on the card, or null
+    let sending = false;
+
+    function askShow(step, focus) {
+      ask.querySelectorAll('[data-ask]').forEach(el => { el.hidden = el.dataset.ask !== step; });
+      ask.querySelector('[data-ask-error]').hidden = true;
+      ask.hidden = false;
+      // Only after a tap. Taking focus on arrival would scroll a page nobody touched.
+      if (focus) ask.querySelector('[data-ask="' + step + '"] .ask-q').focus();
+    }
+
+    function askStep() { return asking.boarded === true ? 'yes' : asking.boarded === false ? 'no' : 'ask'; }
+
+    function dayName(iso) {
+      const back = Math.round((wall(SERVED.slice(0, 10) + 'T00:00:00') - wall(iso + 'T00:00:00')) / 86400000);
+      return back === 0 ? 'today' : back === 1 ? 'yesterday'
+        : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' });
+    }
+
+    function askFill() {
+      const c = asking;
+      const url = '/?' + new URLSearchParams({
+        origin: c.origin, service_date: c.service_date, time: c.depart_hhmm });
+      ask.querySelectorAll('[data-ask-time]').forEach(el => { el.textContent = c.depart_hhmm; });
+      ask.querySelectorAll('[data-ask-where]').forEach(el => {
+        el.textContent = TERMINALS[c.origin] + ', ' + dayName(c.service_date)
+          + '. You joined the line at ' + c.joined_hhmm + '.';
+      });
+      ask.querySelectorAll('[data-ask-edit]').forEach(el => { el.href = url + '#report-details'; });
+      ask.querySelector('[data-ask-view]').href = url + '#report';
+      ask.querySelectorAll('[data-ask-deck]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b.dataset.askDeck === c.deck)); });
+      ask.querySelectorAll('[data-ask-waited]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b.dataset.askWaited === c.waited)); });
+    }
+
+    // This sailing's first, since the page is already about it; otherwise the oldest.
+    function askRefresh() {
+      if (sending) return;
+      const due = all().filter(c => gone(c) && !(c.snoozed_until > Date.now()));
+      // Mid-answer, or reading the thank-you: leave it alone unless another tab dealt with it.
+      if (asking && due.some(c => same(c, asking))) return;
+      if (!asking && !ask.hidden) return;
+      const when = c => c.service_date + c.depart_hhmm;
+      asking = due.find(mine) || due.sort((a, b) => when(a) < when(b) ? -1 : 1)[0] || null;
+      if (!asking) { ask.hidden = true; return; }
+      askFill();
+      askShow(askStep());
+    }
+
+    function askKeep(changes) { Object.assign(asking, changes); write(asking); askFill(); }
+
+    function openForm() {
+      if (!details) return;
+      details.open = true;
+      details.scrollIntoView({ block: 'start' });
+    }
+
+    async function send() {
+      if (sending) return;
+      sending = true;
+      const button = ask.querySelector('[data-ask="' + askStep() + '"] [data-ask-do="send"]');
+      const controls = ask.querySelectorAll('button');
+      controls.forEach(b => { b.disabled = true; });
+      button.textContent = 'Sending…';
+      const c = asking;
+      let problem = null;
+      const giveUp = new AbortController();
+      const timer = setTimeout(() => giveUp.abort(), SEND_TIMEOUT_MS);
+      try {
+        const res = await fetch('/api/report?' + new URLSearchParams({
+          origin: c.origin, service_date: c.service_date, time: c.depart_hhmm,
+          boarded: String(c.boarded), joined: c.joined_hhmm, source: 'checkin',
+          deck_fullness: (c.boarded && c.deck) || '',
+          sailings_waited: (!c.boarded && c.waited) || ''
+        }), { method: 'POST', signal: giveUp.signal });
+        if (res.status === 400) {
+          problem = 'Not recorded: ' + (await res.json()).detail + '.';
+        } else if (!res.ok) {
+          problem = "Not recorded. Something went wrong at our end; your answers are still on this phone, so try again in a minute.";
+        }
+      } catch (err) {
+        // Covers a reply lost on the way back, which looks the same from here.
+        problem = "Couldn't confirm that sent. Your answers are still on this phone, so try again when you have signal.";
+      }
+      clearTimeout(timer);
+      sending = false;
+      controls.forEach(b => { b.disabled = false; });
+      button.textContent = 'Send report';
+      if (problem) {
+        const error = ask.querySelector('[data-ask-error]');
+        error.textContent = problem;
+        error.hidden = false;
+        return;
+      }
+      drop(c);
+      // The form below is for the same sailing and still holds the same answers.
+      if (mine(c) && details) details.remove();
+      asking = null;
+      askShow('sent', true);
+    }
+
+    ask.addEventListener('click', event => {
+      if (!asking || sending) return;
+      const deck = event.target.closest('[data-ask-deck]');
+      const waited = event.target.closest('[data-ask-waited]');
+      // A second tap takes it back: "didn't notice" has to stay reachable.
+      if (deck) { askKeep({ deck: asking.deck === deck.dataset.askDeck ? undefined : deck.dataset.askDeck }); return; }
+      if (waited) { askKeep({ waited: asking.waited === waited.dataset.askWaited ? undefined : waited.dataset.askWaited }); return; }
+      if (event.target.closest('[data-ask-edit]') && mine(asking)) {
+        event.preventDefault();
+        ask.hidden = true;
+        prefill(asking);
+        openForm();
+        return;
+      }
+      const button = event.target.closest('[data-ask-do]');
+      if (!button) return;
+      switch (button.dataset.askDo) {
+        case 'yes':  askKeep({ boarded: true, waited: undefined }); askShow('yes', true); break;
+        case 'no':   askKeep({ boarded: false, deck: undefined }); askShow('no', true); break;
+        case 'back': askKeep({ boarded: undefined }); askShow('ask', true); break;
+        case 'send': send(); break;
+        case 'later':
+          askKeep({ snoozed_until: Date.now() + SNOOZE_MS });
+          asking = null; ask.hidden = true; askRefresh(); break;
+        case 'forget':
+          drop(asking); asking = null; ask.hidden = true; askRefresh(); break;
+      }
+    });
+
+    // `Edit details` and a rejected form have both already chosen the form over the card.
+    const FORM_FIRST = REJECTED || window.location.hash === '#report-details';
+    if (!FORM_FIRST) {
+      askRefresh();
+      // A phone in a queue is locked and unlocked, not reloaded, so the tab they left open is
+      // the likeliest place to be asked. On return only: a card appearing at the top of a
+      // page somebody is reading would move it under their thumb.
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) askRefresh(); });
+      window.addEventListener('pageshow', event => { if (event.persisted) askRefresh(); });
+    }
+
+    if (!SAILING.depart_hhmm || SAVED) return;
+    const held = current();
+    if (DEPARTED) {
+      prefill(held);
+      // The calendar's link lands here. Where there is no check-in to ask about — another
+      // browser, or the home-screen app's separate storage — the form is the question.
+      if (FORM_FIRST || (window.location.hash === '#ask' && !asking)) openForm();
+      return;
+    }
+
+    const box = document.getElementById('checkin');
     if (!box) return;
 
     box.hidden = false;
@@ -1751,7 +2027,6 @@
     // ---- The report form, once the boat has gone ----
     function prefill(c) {
       if (!mine(c)) return;
-      const details = document.getElementById('report-details');
       const joined  = document.getElementById('joined-input');
       const summary = document.getElementById('report-summary');
       if (!details || !joined) return;
@@ -1765,10 +2040,14 @@
         if (hint) hint.hidden = false;
         if (source) source.value = 'checkin';
       }
-      if (c.boarded === false && !document.querySelector('input[name="boarded"]:checked')) {
-        const no = document.getElementById('boarded-no');
-        if (no) { no.checked = true; no.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (typeof c.boarded === 'boolean' && !document.querySelector('input[name="boarded"]:checked')) {
+        const said = document.getElementById(c.boarded ? 'boarded-yes' : 'boarded-no');
+        if (said) { said.checked = true; said.dispatchEvent(new Event('change', { bubbles: true })); }
       }
+      const deck = document.querySelector('select[name="deck_fullness"]');
+      const waited = document.querySelector('select[name="sailings_waited"]');
+      if (deck && c.deck && !deck.value) deck.value = c.deck;
+      if (waited && c.waited && !waited.value) waited.value = c.waited;
       if (summary) {
         // The held branch already answered the first question, so ask the one still open:
         // without it a report can only ever say `filled`, never waited_1 or waited_2plus.
@@ -1776,7 +2055,6 @@
           ? 'You missed the ' + SAILING.depart_hhmm + ' — how long did you wait?'
           : 'Did you get on the ' + SAILING.depart_hhmm + '?';
       }
-      details.open = true;
     }
 
     // ---- Before it sails ----
@@ -1789,8 +2067,11 @@
     }
 
     function render(c) {
+      const remind = box.querySelector('[data-checkin-remind]');
+      if (remind) remind.hidden = !mine(c);
       if (!mine(c)) { show('offer'); return; }
-      const state = c.boarded === false ? 'held' : (c.settled ? 'standing' : 'fresh');
+      const state = c.boarded === false ? 'held' : c.boarded === true ? 'aboard'
+        : (c.settled ? 'standing' : 'fresh');
       show(state);
       if (edit && state !== 'fresh') edit.hidden = false;
 
@@ -1839,6 +2120,9 @@
 
     function start() {
       const at = nowClock();
+      // Nobody is in two lines at once, so one for a boat that has yet to go was a mistake
+      // or a change of mind. One for a boat that *has* gone is still owed its question.
+      save(all().filter(gone));
       write({
         origin: SAILING.origin, service_date: SAILING.service_date,
         depart_hhmm: SAILING.depart_hhmm,
@@ -1863,6 +2147,7 @@
     function moveTo(target) {
       const c = current();
       if (!target || !mine(c)) return;
+      drop(c);
       c.depart_hhmm = target;
       c.settled = true;
       write(c);
@@ -1887,8 +2172,9 @@
                       const f = edit.querySelector('[data-checkin-exact]'); if (f) f.focus(); }
           break;
         case 'missed':  if (mine(c)) { c.boarded = false; c.settled = true; write(c); render(c); } break;
+        case 'aboard':  if (mine(c)) { c.boarded = true; c.settled = true; write(c); render(c); } break;
         case 'undo':    if (mine(c)) { delete c.boarded; write(c); render(c); } break;
-        case 'discard': drop(); render(null); break;
+        case 'discard': drop(SAILING); render(null); break;
         case 'previous': moveTo(previous()); break;
       }
     });

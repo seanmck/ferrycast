@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -23,6 +23,7 @@ from fastapi.responses import (
     JSONResponse,
     PlainTextResponse,
     RedirectResponse,
+    Response,
 )
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -61,9 +62,9 @@ from ..schedule import day_type, in_timetable, load_schedule_cached, season
 from ..shore import summary as shore_summary
 from ..timeutil import combine_local, local, local_date, now_utc, parse_hhmm
 from ..vessels import TrackerWatch, tracker_watch
-from . import analytics
+from . import analytics, reminder
 from .manifest import manifest as web_manifest
-from .preview import health_preview, how_preview, index_preview
+from .preview import absolute, health_preview, how_preview, index_preview
 
 STATIC = Path(__file__).parent / "static"
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -946,6 +947,17 @@ def create_app(config_path: str | None = None) -> FastAPI:
                 # over a remembered one if it was taken from a clock we trust. The page is
                 # rendered server-side anyway, so this costs a string.
                 "server_now": local(now_utc(), config.tz).isoformat(timespec="seconds"),
+                # Printed beside the calendar button, so the tap is not blind about when.
+                "remind_hhmm": (
+                    local(
+                        combine_local(chosen_date, parse_hhmm(chosen_time), config.tz)
+                        .astimezone(UTC)
+                        + reminder.REMIND_AFTER,
+                        config.tz,
+                    ).strftime("%H:%M")
+                    if chosen_time
+                    else None
+                ),
             },
             status_code=status_code,
         )
@@ -1188,9 +1200,16 @@ def create_app(config_path: str | None = None) -> FastAPI:
         departed: str = "",
         sailings_waited: str = "",
         deck_fullness: str = "",
+        # `checkin` from the page's own return card, which files here rather than through the
+        # form so that a dropped signal leaves the answers on screen instead of losing them
+        # to a browser error page.
+        source: str = "web",
         conn: sqlite3.Connection = Depends(get_conn),
         config: Config = Depends(get_config),
     ):
+        # Somebody answering the card is a person in the line, not an API client, and the
+        # count of check-ins that become reports is how we tell whether asking works.
+        via = "checkin" if source == "checkin" else "api"
         try:
             report_id = _store_report(
                 conn,
@@ -1203,10 +1222,11 @@ def create_app(config_path: str | None = None) -> FastAPI:
                 departed=departed,
                 sailings_waited=sailings_waited,
                 deck_fullness=deck_fullness,
+                source=source,
             )
         except ReportError as exc:
             analytics.visit(request).capture(
-                "report_rejected", origin=origin, reason=str(exc), source="api"
+                "report_rejected", origin=origin, reason=str(exc), source=via
             )
             raise HTTPException(400, str(exc)) from exc
         analytics.visit(request).capture(
@@ -1216,9 +1236,38 @@ def create_app(config_path: str | None = None) -> FastAPI:
             boarded=boarded,
             sailings_waited=int(sailings_waited) if sailings_waited.isdigit() else None,
             deck_fullness=deck_fullness or None,
-            source="api",
+            source=via,
         )
         return {"id": report_id, **_reports_payload(conn, config, origin, service_date, time)}
+
+    @app.get("/reminder.ics")
+    def reminder_ics(
+        request: Request,
+        origin: str,
+        service_date: str,
+        time: str,
+        config: Config = Depends(get_config),
+    ):
+        """A calendar entry asking whether they got on, for after the sailing has gone."""
+        origin = _validate_origin(config, origin)
+        day = _parse_date(config, service_date)
+        if time not in sailing_times(config, origin, day):
+            raise HTTPException(404, f"the timetable has no {time} sailing from {origin} on {day}")
+        query = urlencode({"origin": origin, "service_date": day.isoformat(), "time": time})
+        body = reminder.build(
+            uid=f"{config.route.id}-{origin}-{day.isoformat()}-{time.replace(':', '')}@ferrycast",
+            departure=combine_local(day, parse_hhmm(time), config.tz),
+            terminal=config.route.terminal(origin).name,
+            # `#ask` rather than `#report`: on the phone that checked in it lands on the card
+            # with the join time already in it, and anywhere else it opens the form.
+            url=absolute(request, config, f"/?{query}#ask"),
+            now=now_utc(),
+        )
+        return Response(
+            body,
+            media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": 'inline; filename="ferrycast-reminder.ics"'},
+        )
 
     @app.get("/api/reports")
     def api_reports(
