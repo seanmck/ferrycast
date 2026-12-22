@@ -705,7 +705,7 @@ docker run -p 8000:8000 -v ferrycast-data:/data \
 ```
 
 **Railway: see [deploy/RAILWAY.md](deploy/RAILWAY.md)** for the full walkthrough — the repo
-already carries a `Dockerfile` and `railway.toml`. The one step that matters is attaching a
+already carries a `Dockerfile` and `.railway/railway.ts`. The one step that matters is attaching a
 volume at `/data` before the first real deploy; without it every redeploy destroys the
 collected history.
 
